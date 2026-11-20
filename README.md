@@ -1,21 +1,25 @@
 VER TELÉFONO EN LA COMPUTADORA
 
-Instalar (una sola vez):
+Instalar o actualizar (una sola vez por versión):
   1. Descomprime este .zip.
   2. Doble clic en INSTALAR.bat.
-  3. Aparece «Ver teléfono» en el escritorio y en el menú Inicio.
+  3. Aparece «Ver teléfono» en el escritorio y en el menú Inicio,
+     y «Enviar a → Teléfono» en el clic derecho de los archivos.
 
 Usar:
-  - Doble clic en «Ver teléfono».
+  - Doble clic en «Ver teléfono»: se abre la pantalla del teléfono con una barra al costado.
   - Sin cable: el teléfono con el Wi-Fi encendido y en la misma red que la laptop
     (por ejemplo ACOSTA_5G), o la laptop conectada al punto de acceso del teléfono.
-  - Con cable: también funciona; si no encuentra el teléfono por Wi-Fi, lo abre por el cable.
+  - Con cable: también funciona.
   - La primera vez, en el teléfono sale «¿Permitir depuración?»: marca «Permitir siempre» y acepta.
+
+La barra:
+  - Captura: copia la pantalla del teléfono (pega con Ctrl+V); copia en Imágenes\Capturas del teléfono.
+  - Grabar: graba la pantalla en video con sonido; pulsa otra vez para detener (Videos\Grabaciones del teléfono).
+  - Enviar: elige archivos de la PC (o arrástralos a la barra) y van a Descargas del teléfono.
+  - Traer: elige archivos del teléfono (Descargas, Cámara, Capturas, WhatsApp) y van a Descargas\Del teléfono.
+    Clic en la foto o video pequeño = vista previa grande. Clic en el nombre = marcar.
 
 Si reiniciaste el teléfono:
   Conéctalo una vez por cable y abre «Ver teléfono». Eso vuelve a activar la conexión
   por red; desde ahí funciona sin cable hasta el próximo reinicio.
-
-Dentro de la ventana:
-  - Mouse y teclado manejan el teléfono.
-  - Arrastra un archivo a la ventana y pasa a Descargas del teléfono.
