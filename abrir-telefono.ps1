@@ -267,6 +267,8 @@ function Traer-Archivos {
     $pista = New-Object Windows.Forms.Label
     $pista.Text = "Buscar por nombre"; $pista.ForeColor = $C.suave; $pista.BackColor = $C.panel
     $pista.Location = '38,9'; $pista.AutoSize = $true; $pista.Add_Click({ $buscar.Focus() })
+    # Clic en cualquier parte de la caja (lupa, borde) también lleva al buscador.
+    $cajaBuscar.Cursor = 'IBeam'; $pista.Cursor = 'IBeam'; $cajaBuscar.Add_Click({ $buscar.Focus() })
     $cajaBuscar.Controls.AddRange(@($pista, $buscar)); $pista.BringToFront()
 
     # Secciones (izquierda).
@@ -699,6 +701,13 @@ function Traer-Archivos {
 
     $secciones.Add_SelectedIndexChanged($cargar)
     $buscar.Add_TextChanged({ $pista.Visible = -not $buscar.Text; & $pintar })
+    # Escribir con la lista o las secciones activas manda las letras al buscador.
+    $aBuscar = {
+        param($o, $e)
+        if ([char]::IsControl($e.KeyChar)) { return }
+        $buscar.Focus(); $buscar.AppendText([string]$e.KeyChar); $e.Handled = $true
+    }
+    $lista.Add_KeyPress($aBuscar); $secciones.Add_KeyPress($aBuscar)
     $script:ultimoClic = [datetime]::MinValue; $script:ultimoIndice = -1
     $lista.Add_MouseUp({
         param($o, $e)

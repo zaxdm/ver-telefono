@@ -8,8 +8,8 @@ Instalar o actualizar (una sola vez por versión):
 
 Usar:
   - Doble clic en «Ver teléfono»: se abre la pantalla del teléfono con una barra al costado.
-  - Sin cable: el teléfono con el Wi-Fi encendido y en la misma red que la laptop
-    (por ejemplo ACOSTA_5G), o la laptop conectada al punto de acceso del teléfono.
+  - Sin cable: el teléfono con el Wi-Fi encendido y en la misma red que la laptop,
+    o la laptop conectada al punto de acceso del teléfono.
   - Con cable: también funciona.
   - La primera vez, en el teléfono sale «¿Permitir depuración?»: marca «Permitir siempre» y acepta.
 
@@ -23,3 +23,7 @@ La barra:
 Si reiniciaste el teléfono:
   Conéctalo una vez por cable y abre «Ver teléfono». Eso vuelve a activar la conexión
   por red; desde ahí funciona sin cable hasta el próximo reinicio.
+
+Teléfonos HONOR (para usarlo sin cable):
+  En el teléfono, Opciones de desarrollador → activar «Permitir depuración ADB en modo Solo carga».
+  Sin eso, al desenchufar el cable el teléfono apaga la conexión por red.

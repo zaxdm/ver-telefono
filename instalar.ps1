@@ -32,15 +32,13 @@ foreach ($dir in @($escritorio, $inicio)) {
 }
 Nuevo-Acceso (Join-Path ([Environment]::GetFolderPath('SendTo')) "Teléfono.lnk") "enviar-al-telefono.ps1" $icono
 
-# Punto de acceso del teléfono como conexión medida (si esta computadora lo tiene guardado).
-$medida = "no estaba guardado en esta computadora"
-if ((netsh wlan show profiles) -match 'HONOR X5c Plus') {
-    netsh wlan set profileparameter name="HONOR X5c Plus" cost=Fixed | Out-Null
-    $medida = "marcado como conexión medida"
-}
+# Puntos de acceso de teléfonos HONOR como conexión medida (los que esta computadora tenga guardados).
+$honor = (netsh wlan show profiles) | ForEach-Object { if ($_ -match ':\s*(HONOR.*?)\s*$') { $Matches[1] } }
+foreach ($red in $honor) { netsh wlan set profileparameter name="$red" cost=Fixed | Out-Null }
+$medida = if ($honor) { ($honor -join ", ") + ": marcado como conexión medida" } else { "ninguno guardado en esta computadora" }
 
 [System.Windows.Forms.MessageBox]::Show(
     "Listo. Ya tienes «Ver teléfono» en el escritorio y en el menú Inicio, y «Enviar a → Teléfono» en el clic derecho.`n`n" +
-    "Punto de acceso HONOR X5c Plus: $medida.`n`n" +
+    "Punto de acceso del teléfono: $medida.`n`n" +
     "La primera vez, mira el teléfono: saldrá «¿Permitir depuración?». Marca «Permitir siempre» y acepta.",
     "Ver teléfono") | Out-Null
