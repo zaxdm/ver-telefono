@@ -1,6 +1,13 @@
-VER TELÉFONO EN LA COMPUTADORA
+﻿VER TELÉFONO EN LA COMPUTADORA
 
-Instalar o actualizar (una sola vez por versión):
+Instalar con el .exe (lo más fácil):
+  1. Doble clic en VerTelefono-Instalador.exe.
+  2. Si Windows muestra «Windows protegió su PC», pulsa «Más información» y luego
+     «Ejecutar de todas formas» (el instalador no está firmado).
+  3. Al terminar sale «Listo» y ya tienes «Ver teléfono» en el escritorio.
+  (Para armar el .exe: powershell -ExecutionPolicy Bypass -File instalador\construir.ps1)
+
+Instalar o actualizar con el .zip (una sola vez por versión):
   1. Descomprime este .zip.
   2. Doble clic en INSTALAR.bat.
   3. Aparece «Ver teléfono» en el escritorio y en el menú Inicio,
