@@ -216,6 +216,71 @@ function Enviar-Archivos([string[]]$archivos) {
     }
 }
 
+# ---------- Carpeta «A la PC» del teléfono ----------
+# Lo que se mueve, copia o comparte en el teléfono a la carpeta «A la PC» llega solo a Descargas\Del teléfono.
+# En el teléfono pasa a «A la PC/Ya en la PC» para no traerlo dos veces.
+$alPc = '/sdcard/A la PC'
+$script:alPcTamanos = @{}; $script:alPcOcupado = $false; $script:alPcUltimo = @()
+$script:alPcLista = Join-Path $env:TEMP 'VerTelefono-alapc.txt'
+$script:alPcTemp  = Join-Path $env:TEMP 'VerTelefono-alapc'
+$script:alPcDestino = Join-Path (Join-Path $env:USERPROFILE 'Downloads') 'Del teléfono'
+function Sh([string]$t) { "'" + ($t -replace "'", "'\''") + "'" }   # comillas para el shell del teléfono
+Start-Process $adb -WindowStyle Hidden -ArgumentList ("-s $s shell mkdir -p " + (Sh "$alPc/Ya en la PC"))
+
+function Revisar-AlPc {
+    if ($script:alPcOcupado) { return }
+    $script:alPcOcupado = $true
+    $p = Start-Process $adb -PassThru -WindowStyle Hidden -RedirectStandardOutput $script:alPcLista -ArgumentList `
+        "-s $s shell `"find $(Sh $alPc) -maxdepth 1 -type f ! -name '.*' -exec stat -c '%s|%n' {} + 2>/dev/null`""
+    [void]$script:pendientes.Add(@{ p = $p; fin = { AlPc-Leido } })
+}
+function AlPc-Leido {
+    $vistos = @{}; $listos = @()
+    foreach ($l in [IO.File]::ReadAllLines($script:alPcLista, [Text.Encoding]::UTF8)) {
+        $m = [regex]::Match($l, '^(\d+)\|(.+)$'); if (-not $m.Success) { continue }
+        $vistos[$m.Groups[2].Value] = $m.Groups[1].Value
+        # Solo si el tamaño no cambió desde la vuelta anterior: ya terminó de copiarse en el teléfono.
+        if ($script:alPcTamanos[$m.Groups[2].Value] -eq $m.Groups[1].Value) { $listos += $m.Groups[2].Value }
+    }
+    $script:alPcTamanos = $vistos
+    if (-not $listos) { $script:alPcOcupado = $false; return }
+    Remove-Item $script:alPcTemp -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force $script:alPcTemp | Out-Null
+    $script:alPcTrayendo = $listos
+    Estado ("Trayendo {0} archivo(s)…" -f $listos.Count)
+    $p = Start-Process $adb -PassThru -WindowStyle Hidden -ArgumentList ("-s $s pull -a " + (Comillas $listos) + ' "' + $script:alPcTemp + '"')
+    [void]$script:pendientes.Add(@{ p = $p; fin = { AlPc-Traido } })
+}
+function AlPc-Traido {
+    New-Item -ItemType Directory -Force $script:alPcDestino | Out-Null
+    $llegaron = @()
+    foreach ($ruta in $script:alPcTrayendo) {
+        $nombre = $ruta.Substring($ruta.LastIndexOf('/') + 1)
+        $f = Join-Path $script:alPcTemp $nombre
+        if (-not (Test-Path -LiteralPath $f)) { continue }
+        # Si ya hay uno con ese nombre en la PC, no se pisa: «foto (2).jpg».
+        $final = Join-Path $script:alPcDestino $nombre; $n = 2
+        while (Test-Path -LiteralPath $final) {
+            $final = Join-Path $script:alPcDestino ("{0} ({1}){2}" -f [IO.Path]::GetFileNameWithoutExtension($nombre), $n++, [IO.Path]::GetExtension($nombre))
+        }
+        Move-Item -LiteralPath $f $final
+        $llegaron += $final
+        $script:alPcTamanos.Remove($ruta)
+        Start-Process $adb -WindowStyle Hidden -ArgumentList ("-s $s shell mv -f " + (Sh $ruta) + ' ' + (Sh "$alPc/Ya en la PC/"))
+    }
+    $script:alPcOcupado = $false
+    if (-not $llegaron) { Estado "No pude traer el archivo"; return }
+    $script:alPcUltimo = $llegaron
+    [Media.SystemSounds]::Asterisk.Play()
+    Estado ("{0} archivo(s) en Descargas" -f $llegaron.Count)
+    $texto = $(if ($llegaron.Count -eq 1) { Split-Path $llegaron[0] -Leaf } else { "$($llegaron.Count) archivos" })
+    $aviso.ShowBalloonTip(5000, "Llegó del teléfono", "$texto → Descargas\Del teléfono. Clic para verlo.", 'Info')
+}
+$aviso = New-Object Windows.Forms.NotifyIcon
+$aviso.Icon = [Drawing.SystemIcons]::Information; $aviso.Text = 'Ver teléfono'; $aviso.Visible = $true
+$abrirUltimo = { if ($script:alPcUltimo) { Start-Process explorer.exe "/select,`"$($script:alPcUltimo[0])`"" } }
+$aviso.Add_BalloonTipClicked($abrirUltimo); $aviso.Add_Click($abrirUltimo)
+
 # ---------- Ventana «Traer» ----------
 function Traer-Archivos {
     $fuentes = [ordered]@{
@@ -227,6 +292,13 @@ function Traer-Archivos {
         'WhatsApp · videos'      = @([char]0xE714, '/sdcard/Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Video')
         'Business · documentos'  = @([char]0xE8A5, '/sdcard/Android/media/com.whatsapp.w4b/WhatsApp Business/Media/WhatsApp Business Documents')
         'Business · imágenes'    = @([char]0xEB9F, '/sdcard/Android/media/com.whatsapp.w4b/WhatsApp Business/Media/WhatsApp Business Images')
+        # Audios: las notas de voz van en subcarpetas por semana, por eso se busca más hondo (tercer dato).
+        'WhatsApp · audios'      = @([char]0xE720, @('/sdcard/Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Voice Notes',
+                                                    '/sdcard/Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Audio'), 3)
+        'Business · audios'      = @([char]0xE720, @('/sdcard/Android/media/com.whatsapp.w4b/WhatsApp Business/Media/WhatsApp Business Voice Notes',
+                                                    '/sdcard/Android/media/com.whatsapp.w4b/WhatsApp Business/Media/WhatsApp Business Audio'), 3)
+        'Grabadora y llamadas'   = @([char]0xE1D6, @('/sdcard/Sounds', '/sdcard/Recordings', '/sdcard/Music/Recordings'), 3)
+        'Música'                 = @([char]0xE8D6, '/sdcard/Music', 2)
     }
     $fNombre = New-Object Drawing.Font("Segoe UI Semibold", 10)
     $fDato   = New-Object Drawing.Font("Segoe UI", 8.5)
@@ -245,7 +317,7 @@ function Traer-Archivos {
     $titulo.Text = "Traer del teléfono"; $titulo.Font = New-Object Drawing.Font("Segoe UI Semibold", 15)
     $titulo.Location = '24,16'; $titulo.AutoSize = $true
     $sub = New-Object Windows.Forms.Label
-    $sub.Text = "Marca los archivos y tráelos a Descargas › Del teléfono"; $sub.ForeColor = $C.suave
+    $sub.Text = "Marca los archivos y tráelos a Descargas › Del teléfono, o arrástralos a cualquier carpeta"; $sub.ForeColor = $C.suave
     $sub.Location = '26,48'; $sub.AutoSize = $true; $sub.Font = $fDato
 
     # Buscador con lupa.
@@ -433,6 +505,7 @@ function Traer-Archivos {
     # Fotos y videos: miniaturas. Se copian a una caché de la PC solo las filas que se ven, de a 6.
     $script:extFoto  = @('.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.heic')
     $script:extVideo = @('.mp4', '.3gp', '.mov', '.mkv', '.webm')
+    $script:extAudio = @('.opus', '.ogg', '.m4a', '.mp3', '.aac', '.amr', '.wav', '.flac')
     # Para la miniatura de un video hay que copiarlo entero: solo los livianos (menos aún por Wi-Fi).
     $script:maxVideo = $(if ($s -match ':') { 8MB } else { 25MB })
     $script:minis = @{}; $script:sinMini = New-Object 'System.Collections.Generic.HashSet[string]'
@@ -459,10 +532,11 @@ function Traer-Archivos {
         $lista.ItemHeight = $(if ($script:conMinis) { 92 } else { 56 })
         $vacio.Text = "Cargando…"; $vacio.Visible = $true
         if ($script:cargaProc -and -not $script:cargaProc.HasExited) { try { $script:cargaProc.Kill() } catch {} }
-        $ruta = $fuentes[$nombreSec][1]
+        $rutas = (@($fuentes[$nombreSec][1]) | ForEach-Object { "'$_'" }) -join ' '
+        $hondo = $(if ($fuentes[$nombreSec].Count -gt 2) { $fuentes[$nombreSec][2] } else { 1 })
         $script:cargaArchivo = [IO.Path]::GetTempFileName()
         $script:cargaProc = Start-Process $adb -PassThru -WindowStyle Hidden -RedirectStandardOutput $script:cargaArchivo -ArgumentList `
-            "-s $s shell `"find '$ruta' -maxdepth 1 -type f -exec stat -c '%Y|%s|%n' {} + 2>/dev/null | sort -rn | head -300`""
+            "-s $s shell `"find $rutas -maxdepth $hondo -type f ! -path '*/.*' -exec stat -c '%Y|%s|%n' {} + 2>/dev/null | sort -rn | head -300`""
     }
     $listaCargada = {
         $filas = [IO.File]::ReadAllLines($script:cargaArchivo, [Text.Encoding]::UTF8)
@@ -598,7 +672,7 @@ function Traer-Archivos {
             $a = $lista.Items[$script:pvIndice]
             $ext = [IO.Path]::GetExtension($a.nombre).ToLower()
             $aviso.Visible = $false
-            if ($script:extVideo -contains $ext) {
+            if (($script:extVideo + $script:extAudio) -contains $ext) {
                 $foto.Visible = $false
                 $script:pvReproductor = New-Object Reproductor
                 $script:pvReproductor.Dock = 'Fill'
@@ -712,16 +786,15 @@ function Traer-Archivos {
     $lista.Add_MouseUp({
         param($o, $e)
         if ($e.Button -ne 'Left') { return }
+        if (((Get-Date) - $script:finArrastre).TotalMilliseconds -lt 400) { return }   # el clic que soltó un arrastre
         $i = $lista.IndexFromPoint($e.Location); if ($i -lt 0) { return }
-        # Clic sobre la miniatura de una foto o video: vista previa grande.
-        if ($script:conMinis) {
-            $fila = $lista.GetItemRectangle($i); $lado = $lista.ItemHeight - 16
-            $ext = [IO.Path]::GetExtension($lista.Items[$i].nombre).ToLower()
-            if ($e.X -ge ($fila.X + 52) -and $e.X -le ($fila.X + 52 + $lado) -and (($script:extFoto + $script:extVideo) -contains $ext)) {
-                $script:ultimoIndice = -1
-                & $verPrevia $i
-                return
-            }
+        # Clic sobre la miniatura de una foto o video (o el ícono de un audio): vista previa grande.
+        $fila = $lista.GetItemRectangle($i); $lado = $(if ($script:conMinis) { $lista.ItemHeight - 16 } else { 32 })
+        $ext = [IO.Path]::GetExtension($lista.Items[$i].nombre).ToLower()
+        if ($e.X -ge ($fila.X + 52) -and $e.X -le ($fila.X + 52 + $lado) -and (($script:extFoto + $script:extVideo + $script:extAudio) -contains $ext)) {
+            $script:ultimoIndice = -1
+            & $verPrevia $i
+            return
         }
         $r = $lista.Items[$i].ruta
         $doble = ($i -eq $script:ultimoIndice) -and (((Get-Date) - $script:ultimoClic).TotalMilliseconds -lt [Windows.Forms.SystemInformation]::DoubleClickTime)
@@ -733,6 +806,65 @@ function Traer-Archivos {
             & $abrir $lista.Items[$i]
         } else { $script:ultimoClic = Get-Date; $script:ultimoIndice = $i }
     })
+
+    # Arrastrar filas al Explorador o al escritorio las copia ahí: las marcadas, o solo la que se arrastra.
+    # Primero se bajan a una carpeta temporal con su nombre original; lo ya bajado se reutiliza.
+    $script:arrastre = $null; $script:finArrastre = [datetime]::MinValue; $script:soltandoFuera = $false
+    $script:arrastreRaiz = Join-Path $env:TEMP 'VerTelefono-arrastre'
+    if (-not $script:preparados) { $script:preparados = @{} }
+    Get-ChildItem $script:arrastreRaiz -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-1) } |
+        Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+    $lista.Add_MouseDown({ param($o, $e) $script:arrastre = $(if ($e.Button -eq 'Left') { $e.Location } else { $null }) })
+    $lista.Add_MouseMove({
+        param($o, $e)
+        if (-not $script:arrastre -or $e.Button -ne 'Left') { return }
+        $dz = [Windows.Forms.SystemInformation]::DragSize
+        if ([math]::Abs($e.X - $script:arrastre.X) -lt $dz.Width -and [math]::Abs($e.Y - $script:arrastre.Y) -lt $dz.Height) { return }
+        $i = $lista.IndexFromPoint($script:arrastre); $script:arrastre = $null
+        if ($i -lt 0) { return }
+        $a0 = $lista.Items[$i]
+        $elegidos = $(if ($script:marcados.Contains($a0.ruta)) { @($script:todas | Where-Object { $script:marcados.Contains($_.ruta) }) } else { @($a0) })
+        $dir = Join-Path $script:arrastreRaiz ([guid]::NewGuid().ToString('N').Substring(0, 8))
+        New-Item -ItemType Directory -Force $dir | Out-Null
+        $faltan = @()
+        foreach ($a in $elegidos) {
+            $p = $script:preparados[$a.ruta]
+            if ($p -and (Test-Path $p)) { continue }
+            $local = Archivo-En-Cache $a
+            if (Test-Path $local) { Copy-Item $local (Join-Path $dir $a.nombre); $script:preparados[$a.ruta] = Join-Path $dir $a.nombre }
+            else { $faltan += $a }
+        }
+        if ($faltan) {
+            $v.Cursor = 'WaitCursor'; $subAntes = $sub.Text
+            $sub.Text = "Bajando $($faltan.Count) archivo(s) del teléfono para soltarlos…"; $sub.ForeColor = $C.acento; $sub.Refresh()
+            & $adb -s $s pull -a @($faltan | ForEach-Object { $_.ruta }) $dir 2>&1 | Out-Null
+            foreach ($a in $faltan) { $f = Join-Path $dir $a.nombre; if (Test-Path $f) { $script:preparados[$a.ruta] = $f } }
+            $v.Cursor = 'Default'; $sub.Text = $subAntes; $sub.ForeColor = $C.suave
+        }
+        $listos = @($elegidos | ForEach-Object { $script:preparados[$_.ruta] } | Where-Object { $_ -and (Test-Path $_) })
+        if (-not $listos) { $sub.Text = "No pude bajar el archivo del teléfono."; return }
+        if ([Windows.Forms.Control]::MouseButtons -ne 'Left') {
+            # Se soltó el botón mientras bajaba: ya está listo, el próximo arrastre es al instante.
+            $sub.Text = "Listo: vuelve a arrastrarlo a la carpeta que quieras."; $sub.ForeColor = $C.acento
+            return
+        }
+        $datos = [Windows.Forms.DataObject]::new([Windows.Forms.DataFormats]::FileDrop, [string[]]$listos)
+        $script:soltandoFuera = $true
+        try { [void]$lista.DoDragDrop($datos, [Windows.Forms.DragDropEffects]::Copy) } finally { $script:soltandoFuera = $false }
+        $script:finArrastre = Get-Date
+    })
+
+    # Soltar archivos de la PC en esta ventana los envía a Descargas del teléfono.
+    foreach ($ctl in @($v, $lista)) {
+        $ctl.AllowDrop = $true
+        $ctl.Add_DragEnter({ param($o, $e) if (-not $script:soltandoFuera -and $e.Data.GetDataPresent('FileDrop')) { $e.Effect = 'Copy' } })
+        $ctl.Add_DragDrop({
+            param($o, $e)
+            $archivos = [string[]]$e.Data.GetData('FileDrop')
+            Enviar-Archivos $archivos
+            $sub.Text = "Enviando $($archivos.Count) archivo(s) a Descargas del teléfono…"; $sub.ForeColor = $C.acento
+        })
+    }
     $todo.Add_Click({
         if ($todo.Text -eq 'Quitar marcas') { $script:marcados.Clear() }
         else { foreach ($a in $lista.Items) { [void]$script:marcados.Add($a.ruta) } }
@@ -816,7 +948,8 @@ $form.Controls.Add($estado)
 $form.AllowDrop = $true
 foreach ($ctl in @($form) + @($form.Controls)) {
     $ctl.AllowDrop = $true
-    $ctl.Add_DragEnter({ param($o, $e) if ($e.Data.GetDataPresent('FileDrop')) { $e.Effect = 'Copy' } })
+    # (no si es un arrastre que sale de «Traer»: eso devolvería los archivos al teléfono)
+    $ctl.Add_DragEnter({ param($o, $e) if (-not $script:soltandoFuera -and $e.Data.GetDataPresent('FileDrop')) { $e.Effect = 'Copy' } })
     $ctl.Add_DragDrop({ param($o, $e) Enviar-Archivos ([string[]]$e.Data.GetData('FileDrop')) })
 }
 
@@ -837,5 +970,10 @@ $reloj.Add_Tick({
         if (-not $script:grabador) { $reloj.Stop(); [Ventanas]::Soltar(); $form.Close() }
     }
 })
-$form.Add_Shown({ [Ventanas]::Seguir($hwnd, [uint32]$visor.Id, $form, 78, 360); $reloj.Start() })
+# Cada 2,5 s mira la carpeta «A la PC» del teléfono.
+$relojAlPc = New-Object Windows.Forms.Timer
+$relojAlPc.Interval = 2500
+$relojAlPc.Add_Tick({ Revisar-AlPc })
+$form.Add_FormClosed({ $relojAlPc.Stop(); $aviso.Dispose() })
+$form.Add_Shown({ [Ventanas]::Seguir($hwnd, [uint32]$visor.Id, $form, 78, 360); $reloj.Start(); $relojAlPc.Start() })
 [Windows.Forms.Application]::Run($form)

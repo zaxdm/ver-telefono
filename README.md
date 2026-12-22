@@ -23,9 +23,16 @@ Usar:
 La barra:
   - Captura: copia la pantalla del teléfono (pega con Ctrl+V); copia en Imágenes\Capturas del teléfono.
   - Grabar: graba la pantalla en video con sonido; pulsa otra vez para detener (Videos\Grabaciones del teléfono).
-  - Enviar: elige archivos de la PC (o arrástralos a la barra) y van a Descargas del teléfono.
-  - Traer: elige archivos del teléfono (Descargas, Cámara, Capturas, WhatsApp) y van a Descargas\Del teléfono.
-    Clic en la foto o video pequeño = vista previa grande. Clic en el nombre = marcar.
+  - Enviar: elige archivos de la PC y van a Descargas del teléfono.
+    Más rápido: arrastra los archivos a la pantalla del teléfono, a la barra o a la ventana «Traer».
+  - Traer: elige archivos del teléfono (Descargas, Cámara, Capturas, WhatsApp, audios de WhatsApp,
+    grabadora y llamadas, música) y van a Descargas\Del teléfono.
+    Más rápido: arrastra una fila (o las marcadas) al escritorio o a cualquier carpeta.
+    Clic en la foto, video o ícono del audio = vista previa / se escucha. Clic en el nombre = marcar.
+  - Carpeta «A la PC» (sin abrir nada): en el teléfono, mueve, copia o comparte archivos a la carpeta
+    «A la PC» del almacenamiento interno. Mientras «Ver teléfono» está abierto llegan solos a
+    Descargas\Del teléfono (sale un aviso; clic en él para verlos). En el teléfono pasan a «A la PC\Ya en la PC».
+    Arrastrar desde la pantalla del teléfono hacia la PC no se puede: Android no lo permite.
 
 Si reiniciaste el teléfono:
   Conéctalo una vez por cable y abre «Ver teléfono». Eso vuelve a activar la conexión
